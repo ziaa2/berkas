@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Katalog Warung</title>
+<style>
+:root{--bg:#0b0d12;--card:#141821;--line:#232937;--tx:#e8ecf4;--mut:#8b94a7;--ac:#6ee7b7;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:80px}
+header{padding:18px 16px 4px;max-width:760px;margin:auto}
+header h1{font-size:20px;letter-spacing:-.3px}
+header small{color:var(--mut)}
+main{max-width:760px;margin:auto;padding:8px 16px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#10131a;border-top:1px solid var(--line);z-index:5}
+nav button{flex:1;padding:14px 4px;background:none;border:0;color:var(--mut);font-size:13px;cursor:pointer}
+nav button.on{color:var(--ac);font-weight:600}
+h3{margin:18px 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.ac{color:var(--ac)}.mut{color:var(--mut)}
+input,select,button{font:inherit;color:var(--tx)}
+input,select{background:#0f1218;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+input[type=color]{padding:2px;width:44px;height:42px}
+button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer}
+button:hover{border-color:#364058}
+button.pri{background:var(--ac);color:#06281d;border-color:var(--ac);font-weight:600}
+button.del{color:#fca5a5}
+.row{display:flex;gap:10px;align-items:center;margin:10px 0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+.chip{border-radius:99px;white-space:nowrap;padding:7px 14px;font-size:13px}
+.chip.on{background:var(--ac);color:#06281d;border-color:var(--ac);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.pc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;text-align:center}
+.pc:active{transform:scale(.96)}
+.pc b{font-size:13px;font-weight:600}.pc small{color:var(--mut)}
+.av{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:16px;flex:none}
+.card,.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.form input[type=text],.form input:not([type]),.form select{flex:1;min-width:120px}
+.list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.item{display:flex;align-items:center;gap:10px}
+.item b{flex:1;font-weight:600}.item small{color:var(--mut)}
+.item button{padding:6px 10px;font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;border-left-width:4px}
+.stat small{color:var(--mut);display:block}.stat strong{font-size:18px;display:block;margin:2px 0}
+.total{background:linear-gradient(135deg,#0f2a22,#141821);border:1px solid #1f4a3b;border-radius:14px;padding:16px;margin:10px 0}
+.total strong{font-size:26px;color:var(--ac);display:block}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+td:last-child,th:last-child{text-align:right}th{color:var(--mut);font-weight:500}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#e8ecf4;color:#0b0d12;padding:9px 16px;border-radius:99px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+#toast.s{opacity:1}
+</style>
+</head>
+<body>
+<header><h1>🏪 Katalog Warung</h1><small>Kelola barang, catat jualan, rekap bulanan</small></header>
+<main id="main"></main>
+<nav>
+<button data-t="jual" onclick="go('jual')">Jual</button>
+<button data-t="kelola" onclick="go('kelola')">Kelola</button>
+<button data-t="rekap" onclick="go('rekap')">Rekap</button>
+<button data-t="backup" onclick="go('backup')">Backup</button>
+</nav>
+<div id="toast"></div>
+<script>
+const KEY='warung_v1';
+let db={catalogs:[],products:[],sales:[]};
+let tab='jual',fc='all',ec=null,ep=null;
+const $=id=>document.getElementById(id);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const today=()=>new Date().toLocaleDateString('sv');
+let sd=today(),rm=today().slice(0,7);
+const rp=n=>'Rp '+Math.round(n).toLocaleString('id-ID');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const init=n=>{const w=n.trim().split(/\s+/);return ((w[0]?.[0]||'?')+(w[1]?.[0]||w[0]?.[1]||'')).toUpperCase()};
+const cat=id=>db.catalogs.find(c=>c.id===id)||{name:'Lainnya',color:'#8b94a7'};
+function toast(t){const e=$('toast');e.textContent=t;e.className='s';clearTimeout(toast.t);toast.t=setTimeout(()=>e.className='',1400)}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('Gagal simpan di browser, segera backup!')}}
+function load(){
+  let raw=null;try{raw=localStorage.getItem(KEY)}catch(e){}
+  if(raw){try{db=JSON.parse(raw)}catch(e){}}
+  else{db.catalogs=[['Makanan','#fbbf24'],['Minuman','#38bdf8'],['Rokok','#f87171'],['Sembako','#a78bfa']].map(([name,color])=>({id:uid(),name,color}));save()}
+}
+function go(t){tab=t;view()}
+function view(){
+  ({jual:vJual,kelola:vKelola,rekap:vRekap,backup:vBackup})[tab]($('main'));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+}
+const chip=(id,t)=>`<button class="chip ${fc===id?'on':''}" onclick="fc='${id}';view()">${esc(t)}</button>`;
+
+/* ---------- JUAL ---------- */
+function vJual(m){
+  const prods=db.products.filter(p=>fc==='all'||p.cat===fc);
+  const day=db.sales.filter(s=>s.date===sd);
+  const tot=day.reduce((a,s)=>a+s.price*s.qty,0);
+  m.innerHTML=`<div class="row"><span class="mut">Tanggal</span><input type="date" value="${sd}" onchange="sd=this.value||today();view()"></div>
+  <div class="chips">${chip('all','Semua')}${db.catalogs.map(c=>chip(c.id,c.name)).join('')}</div>
+  <div class="grid">${prods.map(p=>{const c=cat(p.cat);return `<button class="pc" onclick="sell('${p.id}')"><span class="av" style="background:${c.color}22;color:${c.color}">${esc(init(p.name))}</span><b>${esc(p.name)}</b><small>${rp(p.price)}</small></button>`}).join('')||'<p class="mut">Belum ada produk. Tambah di tab Kelola.</p>'}</div>
+  <h3>Jualan ${sd}<span class="ac">${rp(tot)}</span></h3>
+  <div class="list">${day.map(s=>`<div class="item"><span class="dot" style="background:${cat(s.cat).color}"></span><b>${esc(s.name)} <small>×${s.qty}</small></b><span>${rp(s.price*s.qty)}</span><button onclick="undo('${s.id}')">−</button></div>`).join('')||'<p class="mut">Belum ada penjualan di tanggal ini.</p>'}</div>`;
+}
+function sell(pid){
+  const p=db.products.find(x=>x.id===pid);if(!p)return;
+  const ex=db.sales.find(s=>s.pid===pid&&s.date===sd&&s.price===p.price);
+  if(ex)ex.qty++;else db.sales.push({id:uid(),pid,cat:p.cat,name:p.name,price:p.price,cost:p.cost||0,qty:1,date:sd});
+  save();view();toast('+1 '+p.name);
+}
+function undo(id){const s=db.sales.find(x=>x.id===id);if(!s)return;if(--s.qty<=0)db.sales=db.sales.filter(x=>x.id!==id);save();view()}
+
+/* ---------- KELOLA ---------- */
+function vKelola(m){
+  const c=db.catalogs.find(x=>x.id===ec)||{name:'',color:'#6ee7b7'};
+  const p=db.products.find(x=>x.id===ep)||{name:'',price:'',cost:'',cat:db.catalogs[0]?.id};
+  m.innerHTML=`<h3>Katalog</h3>
+  <div class="card form"><input id="cn" placeholder="Nama katalog" value="${esc(c.name)}"><input type="color" id="cc" value="${c.color}"><button class="pri" onclick="saveCat()">${ec?'Simpan':'Tambah'}</button>${ec?'<button onclick="ec=null;view()">Batal</button>':''}</div>
+  <div class="list">${db.catalogs.map(x=>`<div class="item"><span class="dot" style="background:${x.color}"></span><b>${esc(x.name)}</b><small>${db.products.filter(q=>q.cat===x.id).length} produk</small><button onclick="ec='${x.id}';view()">Ubah</button><button class="del" onclick="delCat('${x.id}')">Hapus</button></div>`).join('')}</div>
+  <h3>Produk</h3>
+  <div class="card form"><select id="pk">${db.catalogs.map(x=>`<option value="${x.id}" ${x.id===p.cat?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+  <input id="pn" placeholder="Nama barang" value="${esc(p.name)}">
+  <input id="pp" type="number" inputmode="numeric" placeholder="Harga jual" value="${p.price}">
+  <input id="pc" type="number" inputmode="numeric" placeholder="Modal (opsional)" value="${p.cost||''}">
+  <button class="pri" onclick="saveProd()">${ep?'Simpan':'Tambah'}</button>${ep?'<button onclick="ep=null;view()">Batal</button>':''}</div>
+  <div class="list">${db.products.map(x=>`<div class="item"><span class="av" style="width:34px;height:34px;font-size:13px;border-radius:10px;background:${cat(x.cat).color}22;color:${cat(x.cat).color}">${esc(init(x.name))}</span><b>${esc(x.name)}<br><small>${esc(cat(x.cat).name)} · ${rp(x.price)}</small></b><button onclick="ep='${x.id}';view();scrollTo(0,0)">Ubah</button><button class="del" onclick="delProd('${x.id}')">Hapus</button></div>`).join('')}</div>`;
+}
+function saveCat(){
+  const name=$('cn').value.trim(),color=$('cc').value;if(!name)return toast('Isi nama katalog');
+  if(ec){const c=db.catalogs.find(x=>x.id===ec);c.name=name;c.color=color}else db.catalogs.push({id:uid(),name,color});
+  ec=null;save();view();toast('Tersimpan');
+}
+function delCat(id){
+  if(!confirm('Hapus katalog beserta produknya? Riwayat penjualan tetap tersimpan.'))return;
+  db.catalogs=db.catalogs.filter(c=>c.id!==id);db.products=db.products.filter(p=>p.cat!==id);save();view();
+}
+function saveProd(){
+  const o={cat:$('pk').value,name:$('pn').value.trim(),price:+$('pp').value,cost:+$('pc').value||0};
+  if(!o.cat)return toast('Buat katalog dulu');
+  if(!o.name||!(o.price>=0)||$('pp').value==='')return toast('Isi nama & harga');
+  if(ep)Object.assign(db.products.find(x=>x.id===ep),o);else db.products.push({id:uid(),...o});
+  ep=null;save();view();toast('Tersimpan');
+}
+function delProd(id){if(confirm('Hapus produk ini?')){db.products=db.products.filter(p=>p.id!==id);save();view()}}
+
+/* ---------- REKAP ---------- */
+function vRekap(m){
+  const ms=db.sales.filter(s=>s.date.startsWith(rm));
+  const by={},days={},top={};
+  let O=0,L=0,Q=0;
+  ms.forEach(s=>{
+    const o=s.price*s.qty,l=(s.price-s.cost)*s.qty;
+    const b=by[s.cat]=by[s.cat]||{q:0,o:0,l:0};b.q+=s.qty;b.o+=o;b.l+=l;
+    days[s.date]=(days[s.date]||0)+o;
+    const t=top[s.name]=top[s.name]||{q:0,o:0};t.q+=s.qty;t.o+=o;
+    O+=o;L+=l;Q+=s.qty;
+  });
+  m.innerHTML=`<div class="row"><span class="mut">Bulan</span><input type="month" value="${rm}" onchange="rm=this.value||today().slice(0,7);view()"></div>
+  <div class="total"><small class="mut">Total pendapatan</small><strong>${rp(O)}</strong><small class="mut">${Q} barang terjual · estimasi laba ${rp(L)}</small></div>
+  <h3>Per katalog</h3>
+  <div class="stats">${Object.entries(by).map(([k,v])=>{const c=cat(k);return `<div class="stat" style="border-left-color:${c.color}"><small>${esc(c.name)}</small><strong>${rp(v.o)}</strong><small>${v.q} terjual · laba ${rp(v.l)}</small></div>`}).join('')||'<p class="mut">Belum ada data bulan ini.</p>'}</div>
+  <h3>Barang terlaris</h3>
+  <table>${Object.entries(top).sort((a,b)=>b[1].q-a[1].q).slice(0,5).map(([n,v])=>`<tr><td>${esc(n)}</td><td>${v.q}×</td><td>${rp(v.o)}</td></tr>`).join('')}</table>
+  <h3>Per hari</h3>
+  <table>${Object.entries(days).sort().reverse().map(([d,v])=>`<tr><td>${d}</td><td>${rp(v)}</td></tr>`).join('')}</table>`;
+}
+
+/* ---------- BACKUP ---------- */
+function vBackup(m){
+  m.innerHTML=`<h3>Backup & Restore</h3>
+  <div class="card"><p class="mut" style="margin-bottom:12px">Data tersimpan di browser perangkat ini. Download backup JSON secara rutin, apalagi sebelum ganti HP atau hapus data browser.</p>
+  <div class="form"><button class="pri" onclick="exportJson()">⬇ Download backup (.json)</button>
+  <button onclick="$('imp').click()">⬆ Restore dari file</button><input id="imp" type="file" accept=".json,application/json" hidden onchange="importJson(this.files[0])"></div></div>
+  <p class="mut" style="margin-top:14px">${db.catalogs.length} katalog · ${db.products.length} produk · ${db.sales.length} catatan penjualan</p>
+  <h3>Reset</h3><button class="del" onclick="resetAll()">Hapus semua data</button>`;
+}
+function exportJson(){
+  const d={app:'katalog-warung',versi:1,diekspor:new Date().toISOString(),...db};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));
+  a.download='backup-warung-'+today()+'.json';a.click();URL.revokeObjectURL(a.href);toast('Backup diunduh');
+}
+function importJson(f){
+  if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{
+    const d=JSON.parse(r.result);
+    if(!Array.isArray(d.catalogs)||!Array.isArray(d.products)||!Array.isArray(d.sales))throw 0;
+    if(!confirm('Ganti semua data sekarang dengan isi backup ini?'))return;
+    db={catalogs:d.catalogs,products:d.products,sales:d.sales};save();view();toast('Restore berhasil');
+  }catch(e){toast('File backup tidak valid')}};
+  r.readAsText(f);
+}
+function resetAll(){if(confirm('Yakin hapus SEMUA data? Pastikan sudah backup.')){db={catalogs:[],products:[],sales:[]};save();view()}}
+
+load();view();
+</script>
+</body>
+</html>
