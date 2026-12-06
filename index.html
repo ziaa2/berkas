@@ -49,6 +49,7 @@ button.del{color:#fca5a5}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 td:last-child,th:last-child{text-align:right}th{color:var(--mut);font-weight:500}
+details.day{margin-top:8px;padding:0}details.day summary{display:flex;justify-content:space-between;padding:13px 14px;cursor:pointer;list-style:none}details.day summary::-webkit-details-marker{display:none}details.day table{margin:0 0 6px;padding:0 10px;width:calc(100% - 20px);margin-left:10px}
 #toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#e8ecf4;color:#0b0d12;padding:9px 16px;border-radius:99px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
 #toast.s{opacity:1}
 </style>
@@ -87,6 +88,17 @@ function view(){
   ({jual:vJual,kelola:vKelola,rekap:vRekap,backup:vBackup})[tab]($('main'));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
 }
+let sdAuto=true;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sdAuto&&sd!==today()){sd=today();rm=sd.slice(0,7);view()}});
+function dayDetail(d,open){
+  const L=db.sales.filter(s=>s.date===d),it={};
+  let tot=0,q=0;
+  L.forEach(s=>{const k=s.cat+'|'+s.name,o=it[k]=it[k]||{n:s.name,c:s.cat,q:0,o:0};o.q+=s.qty;o.o+=s.price*s.qty;tot+=s.price*s.qty;q+=s.qty});
+  const wd=new Date(d+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'short',year:'numeric'});
+  return `<details class="card day" ${open?'open':''}><summary><span>${wd}</span><b class="ac">${rp(tot)}</b></summary>
+  <table>${Object.values(it).sort((a,b)=>b.o-a.o).map(o=>`<tr><td><span class="dot" style="background:${cat(o.c).color};display:inline-block;margin-right:8px"></span>${esc(o.n)}</td><td>${o.q}×</td><td>${rp(o.o)}</td></tr>`).join('')}
+  <tr><th>Total</th><th>${q} barang</th><th>${rp(tot)}</th></tr></table></details>`;
+}
 const chip=(id,t)=>`<button class="chip ${fc===id?'on':''}" onclick="fc='${id}';view()">${esc(t)}</button>`;
 
 /* ---------- JUAL ---------- */
@@ -94,11 +106,13 @@ function vJual(m){
   const prods=db.products.filter(p=>fc==='all'||p.cat===fc);
   const day=db.sales.filter(s=>s.date===sd);
   const tot=day.reduce((a,s)=>a+s.price*s.qty,0);
-  m.innerHTML=`<div class="row"><span class="mut">Tanggal</span><input type="date" value="${sd}" onchange="sd=this.value||today();view()"></div>
+  m.innerHTML=`<div class="row"><span class="mut">Tanggal</span><input type="date" value="${sd}" onchange="sd=this.value||today();sdAuto=sd===today();view()"></div>
   <div class="chips">${chip('all','Semua')}${db.catalogs.map(c=>chip(c.id,c.name)).join('')}</div>
   <div class="grid">${prods.map(p=>{const c=cat(p.cat);return `<button class="pc" onclick="sell('${p.id}')"><span class="av" style="background:${c.color}22;color:${c.color}">${esc(init(p.name))}</span><b>${esc(p.name)}</b><small>${rp(p.price)}</small></button>`}).join('')||'<p class="mut">Belum ada produk. Tambah di tab Kelola.</p>'}</div>
   <h3>Jualan ${sd}<span class="ac">${rp(tot)}</span></h3>
-  <div class="list">${day.map(s=>`<div class="item"><span class="dot" style="background:${cat(s.cat).color}"></span><b>${esc(s.name)} <small>×${s.qty}</small></b><span>${rp(s.price*s.qty)}</span><button onclick="undo('${s.id}')">−</button></div>`).join('')||'<p class="mut">Belum ada penjualan di tanggal ini.</p>'}</div>`;
+  <div class="list">${day.map(s=>`<div class="item"><span class="dot" style="background:${cat(s.cat).color}"></span><b>${esc(s.name)} <small>×${s.qty}</small></b><span>${rp(s.price*s.qty)}</span><button onclick="undo('${s.id}')">−</button></div>`).join('')||'<p class="mut">Belum ada penjualan di tanggal ini.</p>'}</div>
+  <h3>Rekap hari sebelumnya</h3>
+  ${[...new Set(db.sales.map(s=>s.date).filter(d=>d<sd))].sort().reverse().slice(0,7).map(d=>dayDetail(d,false)).join('')||'<p class="mut">Belum ada riwayat hari sebelumnya.</p>'}`;
 }
 function sell(pid){
   const p=db.products.find(x=>x.id===pid);if(!p)return;
@@ -160,7 +174,7 @@ function vRekap(m){
   <h3>Barang terlaris</h3>
   <table>${Object.entries(top).sort((a,b)=>b[1].q-a[1].q).slice(0,5).map(([n,v])=>`<tr><td>${esc(n)}</td><td>${v.q}×</td><td>${rp(v.o)}</td></tr>`).join('')}</table>
   <h3>Per hari</h3>
-  <table>${Object.entries(days).sort().reverse().map(([d,v])=>`<tr><td>${d}</td><td>${rp(v)}</td></tr>`).join('')}</table>`;
+  ${Object.keys(days).sort().reverse().map(d=>dayDetail(d,false)).join('')||'<p class="mut">Belum ada data.</p>'}`;
 }
 
 /* ---------- BACKUP ---------- */
