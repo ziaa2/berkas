@@ -110,6 +110,7 @@ function vJual(m){
   <div class="chips">${chip('all','Semua')}${db.catalogs.map(c=>chip(c.id,c.name)).join('')}</div>
   <div class="grid">${prods.map(p=>{const c=cat(p.cat);return `<button class="pc" onclick="sell('${p.id}')"><span class="av" style="background:${c.color}22;color:${c.color}">${esc(init(p.name))}</span><b>${esc(p.name)}</b><small>${rp(p.price)}</small></button>`}).join('')||'<p class="mut">Belum ada produk. Tambah di tab Kelola.</p>'}</div>
   <h3>Jualan ${sd}<span class="ac">${rp(tot)}</span></h3>
+  <div class="stats">${statCards(agg(day).by)}</div>
   <div class="list">${day.map(s=>`<div class="item"><span class="dot" style="background:${cat(s.cat).color}"></span><b>${esc(s.name)} <small>×${s.qty}</small></b><span>${rp(s.price*s.qty)}</span><button onclick="undo('${s.id}')">−</button></div>`).join('')||'<p class="mut">Belum ada penjualan di tanggal ini.</p>'}</div>
   <h3>Rekap hari sebelumnya</h3>
   ${[...new Set(db.sales.map(s=>s.date).filter(d=>d<sd))].sort().reverse().slice(0,7).map(d=>dayDetail(d,false)).join('')||'<p class="mut">Belum ada riwayat hari sebelumnya.</p>'}`;
@@ -156,25 +157,36 @@ function saveProd(){
 function delProd(id){if(confirm('Hapus produk ini?')){db.products=db.products.filter(p=>p.id!==id);save();view()}}
 
 /* ---------- REKAP ---------- */
-function vRekap(m){
-  const ms=db.sales.filter(s=>s.date.startsWith(rm));
-  const by={},days={},top={};
-  let O=0,L=0,Q=0;
-  ms.forEach(s=>{
+function agg(list){
+  const by={},top={};let O=0,L=0,Q=0;
+  db.catalogs.forEach(c=>by[c.id]={q:0,o:0,l:0});
+  list.forEach(s=>{
     const o=s.price*s.qty,l=(s.price-s.cost)*s.qty;
-    const b=by[s.cat]=by[s.cat]||{q:0,o:0,l:0};b.q+=s.qty;b.o+=o;b.l+=l;
-    days[s.date]=(days[s.date]||0)+o;
+    const x=by[s.cat]=by[s.cat]||{q:0,o:0,l:0};x.q+=s.qty;x.o+=o;x.l+=l;
     const t=top[s.name]=top[s.name]||{q:0,o:0};t.q+=s.qty;t.o+=o;
     O+=o;L+=l;Q+=s.qty;
   });
-  m.innerHTML=`<div class="row"><span class="mut">Bulan</span><input type="month" value="${rm}" onchange="rm=this.value||today().slice(0,7);view()"></div>
-  <div class="total"><small class="mut">Total pendapatan</small><strong>${rp(O)}</strong><small class="mut">${Q} barang terjual · estimasi laba ${rp(L)}</small></div>
-  <h3>Per katalog</h3>
-  <div class="stats">${Object.entries(by).map(([k,v])=>{const c=cat(k);return `<div class="stat" style="border-left-color:${c.color}"><small>${esc(c.name)}</small><strong>${rp(v.o)}</strong><small>${v.q} terjual · laba ${rp(v.l)}</small></div>`}).join('')||'<p class="mut">Belum ada data bulan ini.</p>'}</div>
-  <h3>Barang terlaris</h3>
-  <table>${Object.entries(top).sort((a,b)=>b[1].q-a[1].q).slice(0,5).map(([n,v])=>`<tr><td>${esc(n)}</td><td>${v.q}×</td><td>${rp(v.o)}</td></tr>`).join('')}</table>
-  <h3>Per hari</h3>
-  ${Object.keys(days).sort().reverse().map(d=>dayDetail(d,false)).join('')||'<p class="mut">Belum ada data.</p>'}`;
+  return {by,top,O,L,Q};
+}
+function statCards(by){
+  return Object.entries(by).map(([k,v])=>{const c=cat(k);return `<div class="stat" style="border-left-color:${c.color}"><small>${esc(c.name)}</small><strong>${rp(v.o)}</strong><small>${v.q} terjual \u00b7 laba ${rp(v.l)}</small></div>`}).join('')||'<p class="mut">Belum ada katalog.</p>';
+}
+function vRekap(m){
+  const dd=agg(db.sales.filter(s=>s.date===sd));
+  const ml=db.sales.filter(s=>s.date.startsWith(rm)),mm=agg(ml);
+  const days=[...new Set(ml.map(s=>s.date))].sort().reverse();
+  const lbl=sd===today()?'hari ini':sd;
+  m.innerHTML=`<div class="row"><span class="mut">Tanggal</span><input type="date" value="${sd}" onchange="sd=this.value||today();sdAuto=sd===today();view()"></div>
+  <div class="total"><small class="mut">Pendapatan ${lbl}</small><strong>${rp(dd.O)}</strong><small class="mut">${dd.Q} barang \u00b7 estimasi laba ${rp(dd.L)}</small></div>
+  <div class="stats">${statCards(dd.by)}</div>
+  <h3>Rekap bulanan</h3>
+  <div class="row"><span class="mut">Bulan</span><input type="month" value="${rm}" onchange="rm=this.value||today().slice(0,7);view()"></div>
+  <div class="card"><small class="mut">Total bulan ini</small><br><strong style="font-size:20px">${rp(mm.O)}</strong> <small class="mut">\u00b7 ${mm.Q} barang \u00b7 laba ${rp(mm.L)}</small></div>
+  <div class="stats" style="margin-top:10px">${statCards(mm.by)}</div>
+  <h3>Barang terlaris bulan ini</h3>
+  <table>${Object.entries(mm.top).sort((a,b)=>b[1].q-a[1].q).slice(0,5).map(([n,v])=>`<tr><td>${esc(n)}</td><td>${v.q}\u00d7</td><td>${rp(v.o)}</td></tr>`).join('')||'<tr><td class="mut">Belum ada data.</td></tr>'}</table>
+  <h3>Rincian per hari</h3>
+  ${days.map(d=>dayDetail(d,false)).join('')||'<p class="mut">Belum ada data bulan ini.</p>'}`;
 }
 
 /* ---------- BACKUP ---------- */
